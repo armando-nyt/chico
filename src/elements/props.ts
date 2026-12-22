@@ -1,42 +1,44 @@
-import { bindProp } from "../bindings/attr.js";
-import { applyStyle } from "../bindings/style.js";
 import { onCleanup } from "../dom/cleanup.js";
-import { isReactive } from "../reactive/read.js";
-import type { ElementProps } from "./types.js";
 
-export function splitElementArgs<TArgs extends unknown[]>(args: TArgs): [ElementProps | null, unknown[]] {
-  if (isPropsObject(args[0])) {
-    return [args[0], args.slice(1)];
-  }
+// HTML attributes whose DOM property is read-only.
+const ATTRIBUTE_ONLY = new Set(["form", "list"]);
 
-  return [null, args];
-}
-
-export function applyProps(node: Element, props: ElementProps | null): void {
-  if (!props) return;
-
+export function applyProps(operation: string, node: HTMLElement | SVGElement, props: object): void {
   for (const [name, value] of Object.entries(props)) {
-    if (name === "style" && value && typeof value === "object" && !isReactive(value)) {
-      applyStyle(node as HTMLElement | SVGElement, value as Record<string, unknown>);
-    } else if (name.startsWith("on") && typeof value === "function") {
-      bindEvent(node, name.slice(2).toLowerCase(), value as EventListener);
+    if (value == null) continue;
+
+    if (name === "style" && typeof value === "object") {
+      applyStyle(node, value);
+    } else if (name.startsWith("on")) {
+      listen(operation, node, name, value);
+    } else if (typeof value === "function") {
+      throw new TypeError(`${operation}: prop "${name}" is a function. Only on* props take functions; pass a plain value.`);
+    } else if (usesAttribute(node, name)) {
+      if (typeof value === "object") {
+        throw new TypeError(`${operation}: prop "${name}" is an object. Pass a string, number or boolean.`);
+      }
+      node.setAttribute(name, String(value));
     } else {
-      bindProp(node, name, value);
+      (node as unknown as Record<string, unknown>)[name] = value;
     }
   }
 }
 
-function isPropsObject(value: unknown): value is ElementProps {
-  return (
-    !!value &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    !(value instanceof Node) &&
-    !isReactive(value)
-  );
+function usesAttribute(node: Element, name: string): boolean {
+  return node instanceof SVGElement || name.includes("-") || ATTRIBUTE_ONLY.has(name) || !(name in node);
 }
 
-function bindEvent(node: Element, eventName: string, handler: EventListener): void {
-  node.addEventListener(eventName, handler);
-  onCleanup(node, () => node.removeEventListener(eventName, handler));
+function applyStyle(node: HTMLElement | SVGElement, styles: object): void {
+  for (const [name, value] of Object.entries(styles)) {
+    if (value != null) node.style.setProperty(name, String(value));
+  }
+}
+
+function listen(operation: string, node: Element, name: string, handler: unknown): void {
+  if (typeof handler !== "function") {
+    throw new TypeError(`${operation}: prop "${name}" is a ${typeof handler}. Event props take a function.`);
+  }
+  const type = name.slice(2).toLowerCase();
+  node.addEventListener(type, handler as EventListener);
+  onCleanup(node, () => node.removeEventListener(type, handler as EventListener));
 }

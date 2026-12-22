@@ -178,44 +178,6 @@ pre code {
   font-size: 13px;
 }
 
-.hero-visual {
-  min-height: 360px;
-}
-
-.dom-diagram {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.diagram-node {
-  fill: #ffffff;
-  stroke: #b9c8c0;
-  stroke-width: 2;
-}
-
-.diagram-link {
-  fill: none;
-  stroke: #1f6f52;
-  stroke-width: 3;
-}
-
-.diagram-dot {
-  fill: #e56d45;
-}
-
-.diagram-title {
-  fill: #172026;
-  font-size: 22px;
-  font-weight: 700;
-}
-
-.diagram-label,
-.diagram-caption {
-  fill: #52625c;
-  font-size: 16px;
-}
-
 .section {
   padding: 72px 0;
   border-top: 1px solid #d9dfd8;
@@ -239,38 +201,17 @@ pre code {
   line-height: 1.55;
 }
 
-.example-grid,
-.values-layout,
-.blocks-layout,
-.mechanics-layout,
-.patterns-layout,
-.dom-proof {
-  display: grid;
-  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
-  gap: 18px;
-  align-items: start;
-}
-
 .live-example,
 .interactive-pattern,
-.values-copy,
-.mechanics-copy,
-.blocks-flow,
-.value-note,
-.building-block,
-.mechanic-step,
 .api-item,
-.pattern-item,
-.dom-proof > div {
+.pattern-item {
   border: 1px solid #d3dbd5;
   border-radius: 8px;
   background: #ffffff;
 }
 
 .live-example,
-.interactive-pattern,
-.values-copy,
-.mechanics-copy {
+.interactive-pattern {
   padding: 22px;
 }
 
@@ -303,103 +244,26 @@ pre code {
   gap: 14px;
 }
 
-.blocks-flow {
-  display: grid;
-  gap: 14px;
-  padding: 22px;
-}
-
-.block-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.flow-step {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
-  gap: 12px;
-}
-
-.flow-index {
-  display: inline-grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 999px;
-  background: #1f6f52;
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.mechanics-layout.secondary {
-  margin-top: 18px;
-}
-
-.mechanics-steps {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-
 .api-item,
-.value-note,
-.building-block,
-.mechanic-step,
 .pattern-item {
   display: grid;
+  align-content: start;
   gap: 12px;
   padding: 18px;
 }
 
 .api-item h3,
-.value-note h3,
-.building-block h3,
-.flow-step h3,
-.mechanics-copy h3,
-.mechanic-step h3,
-.pattern-item h3,
-.mounted-region h3,
-.dom-proof h3 {
+.pattern-item h3 {
   margin: 0;
   font-size: 17px;
   line-height: 1.25;
 }
 
 .api-item p,
-.values-copy p,
-.value-note p,
-.building-block p,
-.flow-step p,
-.mechanics-copy p,
-.mechanic-step p,
-.pattern-item p,
-.mounted-region p,
-.dom-proof p {
+.pattern-item p {
   margin: 0;
   color: #52625c;
   line-height: 1.5;
-}
-
-.values-copy {
-  display: grid;
-  gap: 14px;
-}
-
-.flow-step h3,
-.flow-step p {
-  margin: 0;
-}
-
-.flow-step div {
-  display: grid;
-  gap: 5px;
-}
-
-.mechanics-copy {
-  display: grid;
-  gap: 14px;
 }
 
 .pattern-list {
@@ -420,27 +284,6 @@ input {
   padding: 0 12px;
   border: 1px solid #aebdb5;
   border-radius: 6px;
-}
-
-.status-row {
-  margin-bottom: 14px;
-  color: #52625c;
-}
-
-.status-row strong {
-  color: #172026;
-}
-
-.mounted-region {
-  margin-top: 18px;
-  padding: 18px;
-  border: 1px solid #add2c0;
-  border-radius: 8px;
-  background: #eef8f1;
-}
-
-.dom-proof > div {
-  padding: 22px;
 }
 
 .footer {
@@ -482,25 +325,7 @@ input {
     padding: 46px 0 54px;
   }
 
-  .hero-visual {
-    min-height: 0;
-  }
-
-  .example-grid,
-  .values-layout,
-  .blocks-layout,
-  .mechanics-layout,
-  .patterns-layout,
-  .dom-proof,
   .api-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .mechanics-steps {
-    grid-template-columns: 1fr;
-  }
-
-  .block-list {
     grid-template-columns: 1fr;
   }
 

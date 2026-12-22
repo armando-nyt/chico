@@ -1,10 +1,7 @@
 import {
-  Text,
-  When,
-  computed,
-  dom,
   html,
-  signal,
+  list,
+  replace,
 } from "../src/index.js";
 
 type BrowserTest = {
@@ -16,90 +13,63 @@ const results = getElement("#results");
 const fixture = getElement("#fixture");
 const tests: BrowserTest[] = [];
 
-test("Text updates only its text node", () => {
-  const count = signal(0);
-  const label = computed(() => `Count ${count.get()}`);
-  const view = html.div(html.p(Text(label)));
+for (const order of ["cba", "bca", "cab", "acb", "xbya"]) {
+  test(`list keeps focus and selection when "abc" becomes "${order}"`, () => {
+    fixture.hidden = false;
+    const host = html.div();
+    replace(fixture, host);
+    const draw = (keys: string) =>
+      list(host, [...keys], {
+        key: (key) => key,
+        create: (key) => ({ node: html.div(html.input({ id: key, value: "hello" })) }),
+        update: () => {}
+      });
 
-  dom.mount(fixture, view);
-  const textNode = getParagraph(view).firstChild;
+    draw("abc");
+    const input = host.querySelector<HTMLInputElement>("#b");
+    if (!input) throw new Error("Missing input");
+    let blurs = 0;
+    input.focus();
+    input.setSelectionRange(1, 3);
+    input.addEventListener("blur", () => (blurs += 1));
 
-  assertEqual(view.textContent, "Count 0");
-  count.set(3);
-  assertEqual(view.textContent, "Count 3");
-  assert(textNode === getParagraph(view).firstChild, "text node should be stable");
+    draw(order);
 
-  dom.unmount(view);
-});
-
-test("Reactive attributes and styles update in place", () => {
-  const disabled = signal(false);
-  const color = signal("red");
-  const input = html.input({
-    disabled,
-    style: { color }
+    assertEqual([...host.querySelectorAll("input")].map((node) => node.id).join(""), order);
+    assert(document.activeElement === input, "input should keep focus");
+    assertEqual(`${input.selectionStart}-${input.selectionEnd}`, "1-3");
+    assertEqual(blurs, 0);
+    replace(fixture);
+    fixture.hidden = true;
   });
+}
 
-  dom.mount(fixture, input);
-
-  assertEqual(input.disabled, false);
-  assertEqual(input.style.color, "red");
-
-  disabled.set(true);
-  color.set("blue");
-
-  assertEqual(input.disabled, true);
-  assertEqual(input.style.color, "blue");
-
-  dom.unmount(input);
-});
-
-test("When mounts and removes real DOM", () => {
-  const open = signal(false);
-  const view = html.div(When(open, () => html.p("Mounted")));
-
-  dom.mount(fixture, view);
-
-  assertEqual(view.querySelector("p"), null);
-  open.set(true);
-  assertEqual(getParagraph(view).textContent, "Mounted");
-  open.set(false);
-  assertEqual(view.querySelector("p"), null);
-
-  dom.unmount(view);
-});
-
-test("When cleans nested bindings after unmount", () => {
-  const open = signal(true);
-  const name = signal("Kitchen");
-  const view = html.div(When(open, () => html.p(Text(name))));
-
-  dom.mount(fixture, view);
-
-  const firstParagraph = getParagraph(view);
-  assertEqual(firstParagraph.textContent, "Kitchen");
-
-  open.set(false);
-  name.set("Office");
-  assertEqual(firstParagraph.textContent, "Kitchen");
-
-  open.set(true);
-  assertEqual(getParagraph(view).textContent, "Office");
-  assert(firstParagraph !== getParagraph(view), "remount should create a fresh node");
-
-  dom.unmount(view);
-});
-
-test("Unmount stops text bindings", () => {
-  const count = signal(1);
-  const view = html.div(Text(count));
-
-  dom.mount(fixture, view);
-  dom.unmount(view);
-  count.set(2);
-
-  assertEqual(view.textContent, "1");
-});
+for (const event of ["blur", "focusout"]) {
+  for (const operation of ["list", "replace"]) {
+    test(`${operation} survives a ${event} handler that renders while the focused node is removed`, () => {
+      fixture.hidden = false;
+      const host = html.div();
+      replace(fixture, host);
+      let keys = "abc";
+      const draw = () => {
+        if (operation === "replace") replace(host, [...keys].map((id) => html.input({ id })));
+        else list(host, [...keys], { key: (id) => id, create: (id) => ({ node: html.input({ id }) }), update: () => {} });
+      };
+      draw();
+      host.addEventListener(event, () => {
+        keys = "cxa";
+        draw();
+      }, true);
+      host.querySelector<HTMLInputElement>("#b")?.focus();
+      keys = "ac";
+      draw();
+      draw();
+      assertEqual([...host.children].map((node) => node.id).join(""), keys);
+      replace(fixture);
+      fixture.hidden = true;
+    });
+  }
+}
 
 run();
 
@@ -152,12 +122,6 @@ function getElement(selector: string): HTMLElement {
   const element = document.querySelector<HTMLElement>(selector);
   if (!element) throw new Error(`Missing element: ${selector}`);
   return element;
-}
-
-function getParagraph(root: ParentNode): HTMLParagraphElement {
-  const paragraph = root.querySelector("p");
-  if (!paragraph) throw new Error("Missing paragraph");
-  return paragraph;
 }
 
 function getErrorMessage(error: unknown): string {

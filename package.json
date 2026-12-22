@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "private": true,
-  "description": "A tiny DOM-first reactive UI library prototype.",
+  "description": "A small, typed layer over the DOM.",
   "files": [
     "dist",
     "README.md",
@@ -17,21 +17,9 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./bindings": {
-      "types": "./dist/bindings/index.d.ts",
-      "default": "./dist/bindings/index.js"
-    },
-    "./dom": {
-      "types": "./dist/dom/index.d.ts",
-      "default": "./dist/dom/index.js"
-    },
-    "./elements": {
-      "types": "./dist/elements/index.d.ts",
-      "default": "./dist/elements/index.js"
-    },
-    "./reactive": {
-      "types": "./dist/reactive/index.d.ts",
-      "default": "./dist/reactive/index.js"
+    "./test": {
+      "types": "./dist/test/index.d.ts",
+      "default": "./dist/test/index.js"
     }
   },
   "scripts": {
