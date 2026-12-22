@@ -1,178 +1,137 @@
 # chico
 
-A tiny DOM-first reactive UI library.
+A small, typed layer over the DOM for building predictable interfaces in
+ordinary JavaScript. Every update is synchronous, and every node is a real DOM
+node. There is no JSX, virtual DOM, reactive state or compile step.
 
-The library is authored in TypeScript and emits plain browser JavaScript:
-
-- no JSX
-- no virtual DOM
-- no runtime renderer
-- no component lifecycle model
-- no compile-time UI magic
-
-## Example
+This page is the whole usage guide.
 
 ```ts
-import { Text, computed, dom, html, signal } from "./src/index.js";
+import { html, replace } from "chico";
 
-const count = signal(0);
-const countLabel = computed(() => `Count: ${count.get()}`);
+function Counter() {
+  let count = 0;
+  const label = html.p();
+  const button = html.button({ type: "button", onclick: () => { count += 1; render(); } }, "Increment");
 
-dom.mount(
-  document.body,
-  html.div(
-    { className: "card" },
-    html.h1("Counter"),
-    html.div(Text(countLabel)),
-    html.button({ onclick: () => count.update((n) => n + 1) }, "Increment")
-  )
-);
+  function render() {
+    label.textContent = `Count: ${count}`;
+  }
+
+  render();
+  return { node: html.div({ className: "card" }, label, button), render };
+}
+
+replace(document.querySelector("#app")!, Counter().node);
 ```
 
-## Naming convention
+## The five operations
 
-These names are only convention. chico does not inspect variable names or give them runtime meaning.
+| Operation | API | Import from |
+| --- | --- | --- |
+| Create | `html.div(props?, ...children)`, `svg.path(...)` | `chico` |
+| Replace | `replace(host, ...children)` | `chico` |
+| List | `list(host, items, { key, create, update })` | `chico` |
+| Clean up | `onCleanup(node, fn)` | `chico` |
+| Check for leaks | `checkLeaks()` | `chico/test` |
 
-- Signals use simple domain names, for example `count`, `room`, or `panelOpen`.
-- Computed values use purpose-first names, for example `countLabel`, `panelTitle`, or `panelStatus`.
-- Use `From...` only when the dependency is simple and useful to call out, for example `labelFromCount`.
-- Element-producing view functions use PascalCase, for example `CounterPanel()` or `PanelRegion()`.
+**Use native DOM to change properties. Use Chico to add, remove or replace
+nodes.** Native `remove()`, `innerHTML` and similar calls skip cleanup.
 
-That keeps element creation readable without adding magic:
+### Create
+
+- Children are nodes, strings, numbers or nested arrays. `null`, `undefined` and booleans are skipped.
+- HTML props are DOM property names (`className`, `htmlFor`), plus `aria-*`, `data-*` and `style` with CSS names. SVG props are attribute names.
+- `null` and `undefined` props are not set. Booleans on `aria-*` become `"true"` or `"false"`.
+- `on*` props add typed listeners and remove them during cleanup.
+- Misspelled tags, props and events are type errors. Custom elements work by their hyphen: `html["my-widget"]()`.
+
+### Replace
 
 ```ts
-html.input({ value: room })
-html.p(Text(panelTitle))
-When(panelOpen, () => PanelRegion())
+replace(app, CidrView().node);                       // mount
+replace(app);                                        // unmount
+replace(errorHost, error ? html.p(error) : null);    // conditional
 ```
 
-## API
-
-- `signal(initialValue)` creates mutable reactive state with `get`, `set`, `update`, and `subscribe`.
-- `computed(fn)` creates derived reactive state.
-- `effect(fn)` runs a reactive function and returns a stop function.
-- `Text(value)` creates a text node. Reactive values update only that text node.
-- `When(condition, render)` creates a comment-anchored conditional region. False removes DOM and cleans bindings.
-- `html.*` creates HTML elements with real DOM nodes, for example `html.div(...)`.
-- `svg.*` creates SVG elements with real DOM nodes, for example `svg.circle(...)`.
-- `dom.mount(parent, child)` appends DOM.
-- `dom.unmount(child)` removes DOM and cleans bindings below it.
-- `dom.replace(parent, oldChild, newChild)` replaces DOM with cleanup.
-- `createElement(tagName, ...args)` creates an HTML element directly.
-- `createElementNS(namespaceURI, tagName, ...args)` creates a namespaced element directly.
-
-The root module exports the complete public API. Focused entry points are also
-available when you want to import by responsibility:
+A node already in `host` and passed again is kept. A removed node is finished
+and cannot be inserted again, so make conditional views that hold state or
+focus again when they return:
 
 ```ts
-import { Text, When } from "chico/bindings";
-import { dom } from "chico/dom";
-import { html } from "chico/elements";
-import { computed, signal } from "chico/reactive";
+panel = open ? (panel ?? Panel()) : null;
+panel?.render();
+replace(host, header, panel?.node);
 ```
 
-Element factories accept either props followed by children or children directly:
+### List
 
 ```ts
-html.button({ type: "button" }, "Save")
-html.p("No props needed")
+list(host, claims, {
+  key: (claim) => claim.name,
+  create: (claim) => ClaimRow(claim),   // returns { node, ...setters }
+  update: (row, claim) => { row.value = claim.value; },
+});
 ```
 
-## How reactivity works
+- `update` runs for every row on every call, including new rows.
+- Rows that stay are not moved unless the order changes, and the focused row is never detached.
+- `list` owns every child of `host`. Duplicate keys and foreign children throw.
 
-chico uses fine-grained subscriptions instead of re-rendering a component tree.
-
-Each `signal` stores one value and a set of subscribers. Calling `get()` returns the current value. Calling `set()` or `update()` changes the value and notifies subscribers, unless the next value is the same by `Object.is`.
-
-`computed(fn)` creates a lazy readable value. When something calls `get()`, chico runs `fn` and records every reactive value read during that run. Those dependencies subscribe the computed value to future changes. When a dependency changes, the computed value is marked dirty and its subscribers are notified. The actual derived value is recalculated the next time it is read.
-
-`effect(fn)` is the bridge between reactive values and side effects. While an effect runs, reads from signals and computed values are tracked. When any dependency changes, the effect clears its old subscriptions, runs again, and records the dependencies from the latest run.
-
-DOM bindings are built on top of effects:
-
-- `Text(value)` creates one text node and updates only that node when `value` changes.
-- Reactive props and styles update the existing element or style declaration.
-- `When(condition, render)` uses comment anchors to insert and remove real DOM nodes.
-- `dom.unmount()` walks the removed subtree and runs cleanup callbacks, so event listeners and reactive subscriptions are stopped with the nodes that own them.
-
-For a fuller explanation of dependency tracking, including why chico uses one
-temporary `activeObserver`, see [docs/reactivity.md](docs/reactivity.md).
-
-## Lazy tag factories
-
-`html.*` and `svg.*` are backed by a `Proxy`. Instead of shipping one function definition for every valid tag, chico creates each factory the first time it is accessed and caches it:
+### Clean up
 
 ```ts
-html.div("Hello")
-html.button({ type: "button" }, "Save")
-svg.circle({ cx: 10, cy: 10, r: 4 })
+const timer = setInterval(tick, 1000);
+onCleanup(node, () => clearInterval(timer));
 ```
 
-That means the runtime supports all valid HTML, SVG, and custom element tag names without a large bundle full of predeclared factories. TypeScript still provides known-tag types through `HTMLElementTagNameMap` and `SVGElementTagNameMap`, while arbitrary string tags remain available for custom elements and newer platform tags.
+The callback runs once, when Chico removes `node` or an ancestor of it.
 
-## Run
+### Check for leaks
 
-Start the Vite dev server:
+```ts
+import { checkLeaks } from "chico/test";
 
-```sh
-cd ~/dev/chico
-npm run dev
+const leaks = checkLeaks();
+replace(app, CidrView().node);
+replace(app);
+leaks.assertClean();
 ```
 
-Then open `http://localhost:5173/demo/`.
+Reports cleanups that have not run, timers and animation frames still pending,
+and `window` or `document` listeners not removed. Use it in tests only.
 
-If you use `mise`:
+## Keeping a view up to date
 
-```sh
-cd ~/dev/chico
-mise exec -- npm run dev
-```
+A view is a function that returns `node` plus setters or a `render()`. Each view
+with state has one `render()` that copies its state to the screen. Every handler
+changes state, then calls `render()`. To test for a forgotten call, act, then
+check that calling `render()` again changes nothing.
 
-## Tests
+## When something fails
 
-Open `test/index.html` in a browser. The tests run in the page and report pass/fail results.
+Chico checks its inputs before it changes the page, and misuse throws.
 
-With Node available:
-
-```sh
-cd ~/dev/chico
-mise exec -- npm test
-```
-
-## Build
-
-```sh
-npm run typecheck
-npm run build
-```
+- If `create` throws in `list`, the page is unchanged. If `update` throws, rows are in place and calling `list` again recovers.
+- If a cleanup throws, everything else still finishes and the error is rethrown. Several errors arrive in one `AggregateError`.
+- If a cleanup, `update` or `blur` handler calls Chico on a host that is still being changed, the newer call wins and the older one stops.
 
 ## Install
 
-Chico is intended to stay small enough to read, own, and vendor.
-
-The canonical releases are git tags. To depend on a tagged version directly from
-GitHub:
+Releases are git tags:
 
 ```json
-{
-  "dependencies": {
-    "chico": "github:armando-nyt/chico#v0.1.0"
-  }
-}
+{ "dependencies": { "chico": "github:armando-nyt/chico#<tag>" } }
 ```
 
-Then import from the root module or a focused entry point:
+You can also vendor the source and record the version you copied. See
+[VERSIONING.md](VERSIONING.md). [SPEC.md](SPEC.md) explains the design.
 
-```ts
-import { computed, dom, html, signal } from "chico";
-import { Text, When } from "chico/bindings";
+## Develop
+
+```sh
+npm run dev         # demo at http://localhost:5173/demo/
+npm test            # also open /test/index.html for the real-browser tests
+npm run typecheck   # includes the type tests in test/types.ts
+npm run build
 ```
-
-You can also vendor the source into a project and record the version you copied:
-
-```txt
-Vendored from chico v0.1.0
-```
-
-See [VERSIONING.md](VERSIONING.md) for the versioning strategy and release
-process.

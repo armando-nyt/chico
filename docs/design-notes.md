@@ -63,42 +63,11 @@ Usage:
 
 ```js
 html.div(
-  { class: "card" },
+  { className: "card" },
   html.h1("Hello"),
   html.button("Save")
 )
 ```
-
-## Naming Reactive Values and Views
-
-Variable names are only convention. chico does not inspect names or give them runtime meaning.
-Examples should make the role of each value easy to scan without implying magic:
-
-```ts
-const count = signal(0);
-const room = signal("Kitchen");
-const panelOpen = signal(true);
-
-const countLabel = computed(() => `Count: ${count.get()}`);
-const panelTitle = computed(() => `${room.get()} panel`);
-const panelStatus = computed(() => (panelOpen.get() ? "mounted" : "unmounted"));
-
-function PanelRegion(): HTMLElement {
-  return html.section(
-    html.h2(Text(panelTitle)),
-    html.p("Status: ", Text(panelStatus))
-  );
-}
-```
-
-Recommended convention:
-
-- Signals use simple domain names: `count`, `room`, `panelOpen`.
-- Computed values use purpose-first names: `countLabel`, `panelTitle`, `panelStatus`.
-- `From...` names are optional for simple derivations: `labelFromCount`, `titleFromRoom`.
-- Element-producing view functions use PascalCase: `CounterPanel()`, `PanelRegion()`.
-
-This keeps call sites readable without adding syntax, sigils, or mandatory naming rules.
 
 Benefits:
 
@@ -150,127 +119,9 @@ html["my-widget"](...)
 
 Known HTML and SVG names can still be strongly typed, while the runtime stays open to every valid tag name the browser accepts.
 
-## Reactive Mechanisms
-
-Reactivity is explicit and fine-grained. A reactive value is any object with this small shape:
-
-```ts
-{
-  get(): T
-  subscribe(subscriber: () => void): () => void
-}
-```
-
-Signals, computed values, text bindings, prop bindings, style bindings, and conditional regions all build on that contract.
-
-### Signals
-
-A signal owns one current value and a set of subscriber callbacks:
-
-```ts
-const count = signal(0)
-
-count.get()
-count.set(1)
-count.update((n) => n + 1)
-count.subscribe(() => {
-  console.log(count.get())
-})
-```
-
-Calling `get()` returns the current value and participates in dependency tracking if a computed value or effect is currently running. Calling `set()` compares the next value with the current value using `Object.is`; if the value changed, all subscribers are called.
-
-### Dependency Tracking
-
-The library keeps one internal `activeObserver`.
-
-When a computed value or effect runs, chico temporarily sets `activeObserver` to that running observer. Any signal or computed value read during that time calls `track(source)`, which tells the active observer to depend on that source. When the function finishes, the previous observer is restored.
-
-This means dependencies are discovered from the code that actually ran:
-
-```ts
-const label = computed(() => {
-  if (open.get()) return title.get()
-  return "Closed"
-})
-```
-
-If `open` is false, `title` is not a dependency for that run. When the function runs again later, dependencies are cleared and collected again.
-
-### Computed Values
-
-A computed value is lazy derived state. It keeps:
-
-- the cached value
-- a dirty flag
-- subscribers
-- unsubscribe callbacks for its current dependencies
-
-The first `get()` runs the derivation and subscribes to every reactive value read during that run. When one of those dependencies changes, the computed value is marked dirty and its own subscribers are notified. The derivation runs again only when the value is read.
-
-When a computed value has no subscribers left, it clears its dependency subscriptions and marks itself dirty. That keeps unused derived values from staying connected to the graph.
-
-### Effects
-
-An effect is an eager reactive function:
-
-```ts
-const stop = effect(() => {
-  node.data = String(count.get())
-})
-```
-
-It runs immediately, records the reactive values it reads, and subscribes to them. When any dependency changes, the effect clears its old subscriptions and runs again. The returned stop function marks the effect as stopped and removes its subscriptions.
-
-Effects are how chico wires reactive values to DOM updates. They are used internally for text nodes, props, styles, and `When`.
-
-### DOM Cleanup
-
-Reactive DOM bindings attach their stop callbacks to the node they update. Event listeners are stored the same way. When `dom.unmount()` removes a node, chico walks the subtree and runs every cleanup callback it finds before removing the nodes from the document.
-
-That gives each DOM binding a clear owner:
-
-- a text binding belongs to its text node
-- a prop or style binding belongs to its element
-- an event listener belongs to its element
-- a conditional region belongs to its comment anchor
-
-Removing DOM removes the subscriptions and listeners tied to that DOM.
-
 ## Namespaces Over Flat APIs
 
 The library should prefer namespaces rather than exporting dozens of unrelated functions.
-
-Example structure:
-
-```js
-html.div(...)
-html.button(...)
-
-svg.circle(...)
-svg.path(...)
-
-signal(...)
-computed(...)
-
-dom.mount(...)
-dom.remove(...)
-```
-
-This creates a small number of concepts instead of a large flat API.
-
-Avoid:
-
-```js
-Div(...)
-Button(...)
-Circle(...)
-Path(...)
-mount(...)
-remove(...)
-signal(...)
-computed(...)
-```
 
 ## Why `html` Is a Good Namespace
 
@@ -353,16 +204,6 @@ The abstraction remains honest and closely aligned with the browser's native API
 ## Long-Term Direction
 
 The library is shaping up as a collection of focused modules rather than a framework.
-
-Potential structure:
-
-```js
-html.*      // HTML element creation
-svg.*       // SVG element creation
-signal()    // reactive state
-computed()  // derived state
-dom.*       // mounting and DOM helpers
-```
 
 This keeps the conceptual footprint small while still providing meaningful ergonomics over the raw DOM.
 

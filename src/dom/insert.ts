@@ -1,4 +1,4 @@
-import { assertNotCleaned } from "./cleanup.js";
+import { assertNotCleaned, cleanUpTree } from "./cleanup.js";
 import { describe } from "./describe.js";
 
 export type Host = Element | DocumentFragment;
@@ -27,7 +27,7 @@ export function toNodes(operation: string, host: Host, children: readonly NodeCh
       nodes.add(child as ChildNode);
     } else {
       throw new TypeError(
-        `${operation}: cannot insert a ${typeof child} into ${describe(host)}. Pass nodes, strings, numbers or arrays of them.`
+        `${operation}: cannot insert ${typeof child} into ${describe(host)}. Pass nodes, strings, numbers or arrays of them.`
       );
     }
   }
@@ -74,7 +74,28 @@ export function placeNodes(host: Host, nodes: readonly ChildNode[]): void {
   }
 }
 
-/** Removes a retired child, unless one of its cleanup callbacks already did. */
-export function detach(host: Host, node: ChildNode): void {
-  if (node.parentNode === host) host.removeChild(node);
+const leaving = new WeakSet<Node>();
+const latestCall = new WeakMap<Host, object>();
+
+/** The children of `host`, without those an unfinished call is removing. */
+export function stayingChildren(host: Host): ChildNode[] {
+  return [...host.childNodes].filter((child) => !leaving.has(child));
+}
+
+/**
+ * Cleans up and removes children. Cleanup callbacks and the browser's `blur`
+ * event can call Chico on the same host before this returns. The newer call
+ * then wins: the returned function says whether this call is still the latest.
+ */
+export function removeChildren(host: Host, nodes: readonly ChildNode[], errors: unknown[]): () => boolean {
+  const call = {};
+  latestCall.set(host, call);
+
+  for (const node of nodes) leaving.add(node);
+  for (const node of nodes) cleanUpTree(node, errors);
+  for (const node of nodes) {
+    if (node.parentNode === host) host.removeChild(node);
+    leaving.delete(node);
+  }
+  return () => latestCall.get(host) === call;
 }

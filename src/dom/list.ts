@@ -1,6 +1,6 @@
-import { retireTree, throwCollected } from "./cleanup.js";
+import { cleanUpTree, throwCollected } from "./cleanup.js";
 import { describe } from "./describe.js";
-import { assertHost, assertInsertable, detach, type Host, placeNodes } from "./insert.js";
+import { assertHost, assertInsertable, type Host, placeNodes, removeChildren, stayingChildren } from "./insert.js";
 
 export type ListView = { readonly node: ChildNode };
 export type ListOptions<TItem, TView extends ListView> = {
@@ -39,22 +39,21 @@ export function list<TItem, TView extends ListView>(
     }
   } catch (error) {
     const errors = [error];
-    for (const view of created) retireTree(view.node, errors);
+    for (const view of created) cleanUpTree(view.node, errors);
     throwCollected(errors);
   }
 
   const errors: unknown[] = [];
-  for (const [rowKey, view] of current) {
-    if (next.has(rowKey)) continue;
-    retireTree(view.node, errors);
-    detach(host, view.node);
-  }
-
+  const removed = [...current].filter(([rowKey]) => !next.has(rowKey)).map(([, view]) => view.node);
   rowsByHost.set(host, next);
-  placeNodes(host, [...next.values()].map((view) => view.node));
+  const isLatest = removeChildren(host, removed, errors);
+  if (isLatest()) placeNodes(host, [...next.values()].map((view) => view.node));
 
   try {
-    for (const [rowKey, view] of next) update(view, itemsByKey.get(rowKey) as TItem);
+    for (const [rowKey, view] of next) {
+      if (!isLatest()) break;
+      update(view, itemsByKey.get(rowKey) as TItem);
+    }
   } catch (error) {
     errors.push(error);
   }
@@ -79,7 +78,7 @@ function indexByKey<TItem>(host: Host, items: readonly TItem[], key: (item: TIte
 
 function assertNoForeignChildren(host: Host, rows: Map<unknown, ListView>): void {
   const known = new Set<Node>([...rows.values()].map((view) => view.node));
-  for (const child of host.childNodes) {
+  for (const child of stayingChildren(host)) {
     if (known.has(child)) continue;
     throw new Error(
       `list: ${describe(host)} contains ${describe(child)}, which this list did not create. Give the list a host of its own.`

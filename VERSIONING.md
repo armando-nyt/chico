@@ -124,14 +124,11 @@ Potential stable APIs:
 html.*
 svg.*
 
-signal()
-computed()
+replace()
+list()
+onCleanup()
 
-effect()
-
-dom.mount()
-dom.unmount()
-dom.replace()
+checkLeaks()   // chico/test
 ```
 
 Internals remain free to evolve.
@@ -191,7 +188,7 @@ git tag v0.1.0
 Package publication enables optional CDN usage:
 
 ```ts
-import { html, signal } from "https://esm.sh/chico@0.1.0";
+import { html, replace } from "https://esm.sh/chico@<version>";
 ```
 
 This remains a convenience rather than a primary distribution method.

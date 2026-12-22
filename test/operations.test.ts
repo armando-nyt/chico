@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import { dom, html, list, onCleanup, replace, signal, Text, When } from "../src/index.js";
+import { html, list, onCleanup, replace } from "../src/index.js";
 
 let host: HTMLElement;
 
@@ -83,8 +83,8 @@ describe("replace", () => {
     const child = html.div();
     root.append(child);
     replace(host, "old");
-    expect(() => replace(host, signal(1) as never)).toThrow(/cannot insert a object/);
-    expect(() => replace(host, (() => "x") as never)).toThrow(/cannot insert a function/);
+    expect(() => replace(host, { get: () => 1 } as never)).toThrow(/cannot insert object/);
+    expect(() => replace(host, (() => "x") as never)).toThrow(/cannot insert function/);
     expect(() => replace(host, twice, twice)).toThrow(/passed twice/);
     expect(() => replace(child, root)).toThrow(/contains its host/);
     expect(() => replace(null as never, "x")).toThrow(/host is null/);
@@ -349,7 +349,7 @@ describe("onCleanup", () => {
     replace(host);
     inner.remove();
     expect(() => replace(host, node)).toThrow(/replace: <p> was already cleaned up/);
-    expect(() => html.div(inner)).toThrow(/div: <i> was already cleaned up/);
+    expect(() => html.div(inner)).toThrow(/html.div: <i> was already cleaned up/);
     expect(() => list(host, [1], { key: (key) => key, create: () => ({ node }), update: () => {} })).toThrow(/list: <p> was already cleaned up/);
     expect(host.childNodes).toHaveLength(0);
   });
@@ -374,56 +374,49 @@ describe("onCleanup", () => {
   });
 });
 
-describe("beside v0.1", () => {
-  test("dom.replace keeps its v0.1 signature", () => {
-    const old = html.p("old");
-    dom.mount(host, old);
-    dom.replace(host, old, "new");
-    expect(host.textContent).toBe("new");
+describe("calls on a host that is already being changed", () => {
+  test("a list call from update wins, and the older call stops", () => {
+    let nested = false;
+    const seen: string[] = [];
+    const draw = (next: Item[]) =>
+      list(host, next, {
+        key: (item) => item.id,
+        create: Row,
+        update: (row, item) => {
+          row.text = item.text;
+          seen.push(item.id + item.text);
+          if (nested) return;
+          nested = true;
+          draw(items("cb", "new"));
+        }
+      });
+    draw(items("abc", "old"));
+    expect(order()).toBe("cb");
+    expect(host.textContent).toBe("newnew");
+    expect(seen).toEqual(["aold", "cnew", "bnew"]);
+    drawRows(items("ab"));
+    expect(order()).toBe("ab");
   });
 
-  test("dom.unmount runs onCleanup, and the node can still be mounted again", () => {
-    const cleaned = vi.fn();
-    const node = html.p("again");
-    onCleanup(node, cleaned);
-    dom.mount(host, node);
-    dom.unmount(node);
-    expect(cleaned).toHaveBeenCalledTimes(1);
-    dom.mount(host, node);
-    expect(host.textContent).toBe("again");
-  });
+  test("a call from a cleanup callback wins, and every removed node is still cleaned up", () => {
+    const log: string[] = [];
+    drawRows(items("abc"));
+    onCleanup(host.children[0], () => {
+      log.push("a");
+      drawRows(items("cx"));
+    });
+    onCleanup(host.children[1], () => log.push("b"));
+    drawRows(items("c"));
+    expect(order()).toBe("cx");
+    expect(log).toEqual(["a", "b"]);
 
-  test("replace stops v0.1 bindings and When regions", () => {
-    const open = signal(true);
-    const name = signal("a");
-    const label = html.b(Text(name));
-    replace(host, html.div(When(open, () => label)));
-    name.set("b");
-    expect(host.textContent).toBe("b");
-    replace(host);
-    name.set("c");
-    open.set(false);
-    open.set(true);
-    expect(label.textContent).toBe("b");
-    expect(host.childNodes).toHaveLength(0);
+    onCleanup(host.children[0], () => replace(host, "newer"));
+    replace(host, "older");
+    expect(host.textContent).toBe("newer");
   });
+});
 
-  test("v0.1 When can host a view built with the new operations", () => {
-    const open = signal(true);
-    const cleaned = vi.fn();
-    dom.mount(
-      host,
-      html.div(
-        When(open, () => {
-          const node = html.section();
-          replace(node, html.p("inner"));
-          onCleanup(node.firstChild!, cleaned);
-          return node;
-        })
-      )
-    );
-    expect(host.textContent).toBe("inner");
-    open.set(false);
-    expect(cleaned).toHaveBeenCalledTimes(1);
-  });
+test("onCleanup rejects a missing node or callback", () => {
+  expect(() => onCleanup(null as never, () => {})).toThrow(/onCleanup: the node is null/);
+  expect(() => onCleanup(html.p(), undefined as never)).toThrow(/the callback for <p> is undefined/);
 });

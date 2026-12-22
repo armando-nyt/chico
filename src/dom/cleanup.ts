@@ -1,6 +1,6 @@
-import type { Cleanup } from "../reactive/types.js";
 import { describe } from "./describe.js";
 
+export type Cleanup = () => void;
 export type CleanupEntry = { node: Node; callback: Cleanup };
 export type CleanupRecorder = {
   registered(entry: CleanupEntry): void;
@@ -15,6 +15,10 @@ export const cleanupRecorders = new Set<CleanupRecorder>();
 
 /** Runs `callback` once, when Chico removes `node` or an ancestor of it. */
 export function onCleanup(node: Node, callback: Cleanup): void {
+  if (!(node instanceof Node)) throw new TypeError(`onCleanup: the node is ${node === null ? "null" : typeof node}. Pass the node that owns the cleanup.`);
+  if (typeof callback !== "function") {
+    throw new TypeError(`onCleanup: the callback for ${describe(node)} is ${typeof callback}. Pass a function.`);
+  }
   const entry = { node, callback };
   const entries = entriesByNode.get(node);
   if (entries) entries.push(entry);
@@ -22,16 +26,22 @@ export function onCleanup(node: Node, callback: Cleanup): void {
   for (const recorder of cleanupRecorders) recorder.registered(entry);
 }
 
-/** v0.1 cleanup: the nodes may be mounted again afterwards. */
-export function cleanupTree(node: Node): void {
-  const errors: unknown[] = [];
-  runCleanups(node, errors, false);
-  throwCollected(errors);
-}
+/** Runs every cleanup in the tree and collects what throws for the caller. */
+export function cleanUpTree(node: Node, errors: unknown[]): void {
+  cleanedNodes.add(node);
 
-/** v0.2 cleanup: the nodes are finished, and errors are left to the caller. */
-export function retireTree(node: Node, errors: unknown[]): void {
-  runCleanups(node, errors, true);
+  const entries = entriesByNode.get(node) ?? [];
+  entriesByNode.delete(node);
+  for (const entry of entries) {
+    for (const recorder of cleanupRecorders) recorder.ran(entry);
+    try {
+      entry.callback();
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+
+  for (const child of [...node.childNodes]) cleanUpTree(child, errors);
 }
 
 export function assertNotCleaned(operation: string, node: Node): void {
@@ -45,21 +55,4 @@ export function throwCollected(errors: unknown[]): void {
   if (errors.length === 0) return;
   if (errors.length === 1) throw errors[0];
   throw new AggregateError(errors, `${errors.length} callbacks threw. See the errors property for each one.`);
-}
-
-function runCleanups(node: Node, errors: unknown[], retire: boolean): void {
-  if (retire) cleanedNodes.add(node);
-
-  const entries = entriesByNode.get(node) ?? [];
-  entriesByNode.delete(node);
-  for (const entry of entries) {
-    for (const recorder of cleanupRecorders) recorder.ran(entry);
-    try {
-      entry.callback();
-    } catch (error) {
-      errors.push(error);
-    }
-  }
-
-  for (const child of [...node.childNodes]) runCleanups(child, errors, retire);
 }
