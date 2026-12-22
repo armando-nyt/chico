@@ -5,7 +5,7 @@ All notable changes to Chico are recorded here.
 Chico uses git tags as the source of truth for releases. See
 [VERSIONING.md](VERSIONING.md) for the release philosophy and process.
 
-## Unreleased (0.2.0)
+## 0.2.0
 
 - Breaking: removed `signal`, `computed`, `effect`, `Text`, `When`, `dom.*`,
   `mount`, `unmount`, `createElement`, `createElementNS` and the

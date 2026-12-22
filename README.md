@@ -121,7 +121,7 @@ Chico checks its inputs before it changes the page, and misuse throws.
 Releases are git tags:
 
 ```json
-{ "dependencies": { "chico": "github:armando-nyt/chico#<tag>" } }
+{ "dependencies": { "chico": "github:armando-nyt/chico#v0.2.0" } }
 ```
 
 You can also vendor the source and record the version you copied. See
