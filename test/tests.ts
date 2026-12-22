@@ -4,6 +4,8 @@ import {
   computed,
   dom,
   html,
+  list,
+  replace,
   signal,
 } from "../src/index.js";
 
@@ -100,6 +102,37 @@ test("Unmount stops text bindings", () => {
 
   assertEqual(view.textContent, "1");
 });
+
+for (const order of ["cba", "bca", "cab", "acb", "xbya"]) {
+  test(`list keeps focus and selection when "abc" becomes "${order}"`, () => {
+    fixture.hidden = false;
+    const host = html.div();
+    replace(fixture, host);
+    const draw = (keys: string) =>
+      list(host, [...keys], {
+        key: (key) => key,
+        create: (key) => ({ node: html.div(html.input({ id: key, value: "hello" })) }),
+        update: () => {}
+      });
+
+    draw("abc");
+    const input = host.querySelector<HTMLInputElement>("#b");
+    if (!input) throw new Error("Missing input");
+    let blurs = 0;
+    input.focus();
+    input.setSelectionRange(1, 3);
+    input.addEventListener("blur", () => (blurs += 1));
+
+    draw(order);
+
+    assertEqual([...host.querySelectorAll("input")].map((node) => node.id).join(""), order);
+    assert(document.activeElement === input, "input should keep focus");
+    assertEqual(`${input.selectionStart}-${input.selectionEnd}`, "1-3");
+    assertEqual(blurs, 0);
+    replace(fixture);
+    fixture.hidden = true;
+  });
+}
 
 run();
 

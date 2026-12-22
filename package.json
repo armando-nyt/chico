@@ -32,6 +32,10 @@
     "./reactive": {
       "types": "./dist/reactive/index.d.ts",
       "default": "./dist/reactive/index.js"
+    },
+    "./test": {
+      "types": "./dist/test/index.d.ts",
+      "default": "./dist/test/index.js"
     }
   },
   "scripts": {

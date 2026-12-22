@@ -1,4 +1,5 @@
 import { normalizeChildren } from "../dom/children.js";
+import { assertNotCleaned } from "../dom/cleanup.js";
 import type { ElementChild } from "../dom/types.js";
 import { applyProps, splitElementArgs } from "./props.js";
 import type { ElementArgs } from "./types.js";
@@ -25,6 +26,8 @@ export function createElementNS(namespaceURI: string, tagName: string, ...args: 
 export function createElementFrom<TElement extends Element>(node: TElement, args: ElementArgs): TElement {
   const [props, children] = splitElementArgs(args);
   applyProps(node, props);
-  node.append(...normalizeChildren(children as ElementChild[]));
+  const childNodes = normalizeChildren(children as ElementChild[]);
+  for (const child of childNodes) assertNotCleaned(node.localName, child);
+  node.append(...childNodes);
   return node;
 }
